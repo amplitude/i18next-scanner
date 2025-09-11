@@ -987,8 +987,20 @@ class Parser {
       let resScan = this.resScan[lng] && this.resScan[lng][ns];
 
       if (!_.isPlainObject(resLoad)) { // Skip undefined namespace
-        this.error(`${chalk.yellow(JSON.stringify(ns))} does not exist in the namespaces (${chalk.yellow(JSON.stringify(this.options.ns))}): key=${chalk.yellow(JSON.stringify(key))}, options=${chalk.yellow(JSON.stringify(options))}`);
-        return;
+        // Check if we should dynamically create the namespace
+        if (this.options.dynamicNamespaceCreation) {
+          if (this.createNamespaceFile(lng, ns)) {
+            // Namespace was created successfully, update references and continue
+            resLoad = this.resStore[lng][ns];
+            resScan = this.resScan[lng][ns];
+          } else {
+            // Failed to create namespace, skip this language
+            return;
+          }
+        } else {
+          this.error(`${chalk.yellow(JSON.stringify(ns))} does not exist in the namespaces (${chalk.yellow(JSON.stringify(this.options.ns))}): key=${chalk.yellow(JSON.stringify(key))}, options=${chalk.yellow(JSON.stringify(options))}`);
+          return;
+        }
       }
 
       Object.keys(keys).forEach((index) => {
