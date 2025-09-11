@@ -61,6 +61,8 @@ const defaults = {
 
   defaultValue: '', // default value used if not passed to `parser.set`
 
+  dynamicNamespaceCreation: false, // automatically create namespace files during parsing if they don't exist
+
   // resource
   resource: {
     // The path where resources get loaded from. Relative to current working directory.
@@ -191,6 +193,9 @@ const normalizeOptions = (options) => {
   }
   if (_.isUndefined(_.get(options, 'resource.lineEnding'))) {
     _.set(options, 'resource.lineEnding', defaults.resource.lineEnding);
+  }
+  if (_.isUndefined(_.get(options, 'dynamicNamespaceCreation'))) {
+    _.set(options, 'dynamicNamespaceCreation', defaults.dynamicNamespaceCreation);
   }
 
   // Accept both nsseparator or nsSeparator
