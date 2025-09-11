@@ -11,6 +11,7 @@ import { parse } from 'esprima-next';
 import fs from 'fs';
 import i18next from 'i18next';
 import _ from 'lodash';
+import path from 'path';
 import parse5 from 'parse5';
 import sortObject from 'sortobject';
 import jsxwalk from './acorn-jsx-walk';
@@ -60,6 +61,8 @@ const defaults = {
   defaultNs: 'translation', // default namespace used if not passed to translation function
 
   defaultValue: '', // default value used if not passed to `parser.set`
+
+  dynamicNamespaceCreation: false, // automatically create namespace files during parsing if they don't already exist
 
   // resource
   resource: {
@@ -321,6 +324,34 @@ class Parser {
       : options.resource.savePath
         .replace(regex.lng, lng)
         .replace(regex.ns, ns);
+  }
+
+  createNamespaceFile(lng, ns) {
+    const resPath = this.formatResourceLoadPath(lng, ns);
+
+    try {
+      // Create directory structure if needed
+      const dirPath = path.dirname(resPath);
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      }
+
+      // Create empty JSON file if it doesn't exist
+      if (!fs.existsSync(resPath)) {
+        fs.writeFileSync(resPath, '{}', 'utf-8');
+        this.log(chalk.green(`Created namespace file: ${chalk.yellow(resPath)}`));
+      }
+
+      // Initialize resStore and resScan for this namespace
+      this.resStore[lng][ns] = {};
+      this.resScan[lng][ns] = {};
+
+      return true;
+    } catch (err) {
+      this.error(`Unable to create namespace file while parsing: ${chalk.yellow(JSON.stringify(resPath))}: lng=${lng}, ns=${ns}`);
+      this.error(err);
+      return false;
+    }
   }
 
   fixStringAfterRegExpAsArray(strToFix) {
@@ -953,8 +984,19 @@ class Parser {
       let resScan = this.resScan[lng] && this.resScan[lng][ns];
 
       if (!_.isPlainObject(resLoad)) { // Skip undefined namespace
-        this.error(`${chalk.yellow(JSON.stringify(ns))} does not exist in the namespaces (${chalk.yellow(JSON.stringify(this.options.ns))}): key=${chalk.yellow(JSON.stringify(key))}, options=${chalk.yellow(JSON.stringify(options))}`);
-        return;
+        // Early error escape if dynamic namespace creation was not enabled
+        if (!this.options.dynamicNamespaceCreation) {
+          this.error(`${chalk.yellow(JSON.stringify(ns))} does not exist in the namespaces (${chalk.yellow(JSON.stringify(this.options.ns))}): key=${chalk.yellow(JSON.stringify(key))}, options=${chalk.yellow(JSON.stringify(options))}`);
+          return;
+        }
+        if (!this.createNamespaceFile(lng, ns)) {
+          // Failed to create namespace, skip this language+ns combination
+          return;
+        } else {
+          // Namespace was created successfully, update references and continue
+          resLoad = this.resStore[lng][ns];
+          resScan = this.resScan[lng][ns];
+        }
       }
 
       Object.keys(keys).forEach((index) => {
